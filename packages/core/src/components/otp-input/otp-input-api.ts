@@ -1,3 +1,6 @@
+// Modified by Husni Ramdani in the fork husniramdani/ui, 2026: keeps the selection when a controlled owner changes an edit (#17).
+// Fork of UI SDK (vercel-labs/ui), Apache-2.0. See scripts/stylebase/CHANGES.md.
+
 // OTP Input's state and behavior. One real <input> holds the whole code, so
 // the browser's own typing, deleting, undo, paste, autofill, password
 // managers and SMS codes on phones all work on it. It sits invisible over the
@@ -289,16 +292,25 @@ function otpInputApiBody(
   }
 
   // Puts the state's value in the element, and the selection where it belongs.
-  function syncElement() {
+  // `edit` is the code a controlled owner has just answered, with the
+  // selection typing left in it.
+  function syncElement(edit?: { length: number; selection: Selection }) {
     const el = input()
     const { value, maxLength } = store.get()
     if (!el || awaitingOwner) {
       return
     }
+    // An owner that changed the edit, like into capitals, without changing
+    // its length leaves the selection where the edit put it.
+    const kept =
+      edit && value.length === edit.length ? edit.selection : undefined
     // A framework may have written the owner's value itself, which the
-    // browser no longer flags as too short.
+    // browser no longer flags as too short. Its write put the caret at the end.
     if (el.value === value) {
       checkLength()
+      if (kept && isFocused(el)) {
+        select(el, kept)
+      }
       return
     }
     writing = true
@@ -307,7 +319,7 @@ function otpInputApiBody(
     // A value written from code is never flagged as too short.
     store.set({ tooShort: false })
     if (isFocused(el)) {
-      select(el, focusSelection(value.length, maxLength))
+      select(el, kept ?? focusSelection(value.length, maxLength))
     }
   }
 
@@ -379,7 +391,10 @@ function otpInputApiBody(
           awaitingOwner = true
           queueMicrotask(() => {
             awaitingOwner = false
-            syncElement()
+            syncElement({
+              length: next.length,
+              selection: store.get().selection,
+            })
           })
         }
         complete(next, reason, cause)
@@ -519,7 +534,7 @@ function otpInputApiBody(
     hideNativeHighlights(el.getRootNode())
     const doc = el.ownerDocument
     const cleanups = [
-      store.subscribe(syncElement),
+      store.subscribe(() => syncElement()),
       // Typing that fits is left to the browser, so the undo history stays its
       // own. Anything else, like several characters at once or a full-width
       // digit, goes through `insertMany`, which cleans it up or drops it.
