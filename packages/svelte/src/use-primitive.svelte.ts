@@ -1,3 +1,6 @@
+// Modified by Husni Ramdani in the fork husniramdani/ui, 2026: passes readonly and the other flags Svelte sets as properties as true, so a part made read-only twice stays read-only (#30).
+// Fork of UI SDK (vercel-labs/ui), Apache-2.0. See scripts/stylebase/CHANGES.md.
+
 import type {
   Attrs,
   OptionsOf,
@@ -107,6 +110,21 @@ const memo = <Value>(compute: () => Value) => {
 }
 
 const emptyObject: Record<string, unknown> = Object.freeze({})
+
+// Svelte remembers these as strings under their property's name, like
+// `readOnly`, and forgets them under their own, so one set a second time was
+// skipped and an input stayed editable. `true` sets the property instead.
+const propertyFlags = new Set([
+  "readonly",
+  "novalidate",
+  "formnovalidate",
+  "playsinline",
+  "allowfullscreen",
+  "ismap",
+  "nomodule",
+  "disablepictureinpicture",
+  "disableremoteplayback",
+])
 const emptyProps = () => emptyObject
 const refOptions = { by: "framework", attaches: "all" } as const
 const noop = () => {}
@@ -754,7 +772,7 @@ function useHandlePart<P extends Primitive, S extends SlotName<P>>(
       for (const key in own) {
         const value = own[key]
         if (value !== undefined && !(key === "id" && attributes.id != null)) {
-          result[key] = value
+          result[key] = value === "" && propertyFlags.has(key) ? true : value
         }
       }
       if ("style" in resolved) {
