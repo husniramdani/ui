@@ -1,0 +1,97 @@
+name: Stylebase release
+
+# Publishes @spindyzel/ui-sdk-{core,svelte,vue,react} at the version given,
+# and points both `latest` and `stylebase` at it. Run it by hand from the
+# stylebase branch:
+#
+#   gh workflow run stylebase-release.yml -R husniramdani/ui --ref stylebase \
+#     -f version=0.1.0-beta.23.stylebase.3
+#
+# npm trusted publishing: no token. Each package's trusted publisher on npm
+# names this file and allows `npm publish` and `npm dist-tag`, and every
+# version gets provenance. See scripts/stylebase/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, like 0.1.0-beta.23.stylebase.3
+        required: true
+        type: string
+      dry_run:
+        description: Pack and run `npm publish --dry-run` only
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish
+    if: github.repository == 'husniramdani/ui' && github.ref == 'refs/heads/stylebase'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # Trusted publishing needs npm 11.5.1, and dist-tags over OIDC 11.21.0.
+      - run: npm install --global npm@^11.21.0
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/stylebase/pack.mjs "$VERSION"
+      # Core goes first, since the others name it as a peer. A package already
+      # at this version is skipped, so a failed run can be run again.
+      - name: Publish
+        run: |
+          for p in core svelte vue react; do
+            name="@spindyzel/ui-sdk-$p"
+            tarball=".stylebase/spindyzel-ui-sdk-$p-$VERSION.tgz"
+            if [ "$DRY_RUN" = true ]; then
+              npm publish "$tarball" --access public --tag latest --dry-run
+            elif [ -n "$(npm view "$name@$VERSION" version 2>/dev/null)" ]; then
+              echo "$name@$VERSION is already on npm"
+            else
+              npm publish "$tarball" --access public --tag latest --provenance
+            fi
+          done
+      # Re-adding latest covers a run again after its publish step.
+      - name: Set tags
+        if: ${{ !inputs.dry_run }}
+        run: |
+          for p in core svelte vue react; do
+            npm dist-tag add "@spindyzel/ui-sdk-$p@$VERSION" stylebase
+            npm dist-tag add "@spindyzel/ui-sdk-$p@$VERSION" latest
+          done
+      - name: Check tags
+        if: ${{ !inputs.dry_run }}
+        run: |
+          # The registry can take a minute to show new tags.
+          for _ in 1 2 3 4 5; do
+            ok=true
+            for p in core svelte vue react; do
+              tags="$(npm view "@spindyzel/ui-sdk-$p" dist-tags --json --prefer-online)"
+              echo "$p $tags"
+              for tag in latest stylebase; do
+                [ "$(echo "$tags" | jq -r ".$tag")" = "$VERSION" ] || ok=false
+              done
+            done
+            [ "$ok" = true ] && exit 0
+            sleep 20
+          done
+          echo "::error::latest and stylebase are not both on $VERSION"
+          exit 1

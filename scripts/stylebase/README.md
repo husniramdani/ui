@@ -21,11 +21,17 @@ Behaviour upstream means to have isn't patched here; it's raised with them or ha
 
 The packages Stylebase uses go to npm as `@spindyzel/ui-sdk-core`, `-svelte`, `-vue` and `-react`. The version is upstream's with a `stylebase.N` suffix, like `0.1.0-beta.5.stylebase.1`, so it sorts after the upstream release it's based on and before the next one.
 
+The [Stylebase release](../../.github/workflows/stylebase-release.yml) workflow publishes them, run by hand from the `stylebase` branch:
+
 ```sh
-node scripts/stylebase/pack.mjs 0.1.0-beta.5.stylebase.1
-npm publish .stylebase/spindyzel-ui-sdk-core-0.1.0-beta.5.stylebase.1.tgz --access public --tag stylebase
-# then svelte, vue and react, which name core as a peer
+gh workflow run stylebase-release.yml -R husniramdani/ui --ref stylebase -f version=0.1.0-beta.5.stylebase.1
 ```
+
+It packs the four packages with `pack.mjs`, publishes core first and then svelte, vue and react (which name core as a peer), and points both `latest` and `stylebase` at the new version. It uses npm trusted publishing, so there's no token and no browser approval, and every version gets provenance. Add `-f dry_run=true` to pack and run `npm publish --dry-run` only.
+
+Each package's trusted publisher on npm (Settings, Trusted publishing) is GitHub Actions with user `husniramdani`, repository `ui`, workflow `stylebase-release.yml` and no environment, allowing `npm publish` and `npm dist-tag`.
+
+To pack locally, run `node scripts/stylebase/pack.mjs 0.1.0-beta.5.stylebase.1`; the tarballs land in `.stylebase/`.
 
 Stylebase installs them by alias, so its code keeps importing `@ui-sdk/*`:
 
