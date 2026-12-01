@@ -1,26 +1,21 @@
 name: Stylebase release
 
-# Publishes @spindyzel/ui-sdk-{core,svelte,vue,react} at the version given,
-# and points both `latest` and `stylebase` at it. Run it by hand from the
-# stylebase branch:
+# Publishes @spindyzel/ui-sdk-{core,svelte,vue,react} at the version a tag
+# names, and points both `latest` and `stylebase` at it. Tag a commit on the
+# stylebase branch and push the tag:
 #
-#   gh workflow run stylebase-release.yml -R husniramdani/ui --ref stylebase \
-#     -f version=0.1.0-beta.23.stylebase.3
+#   git tag stylebase-v0.1.0-beta.23.stylebase.3 origin/stylebase
+#   git push origin stylebase-v0.1.0-beta.23.stylebase.3
+#
+# A `stylebase-dry-run-v<version>` tag packs and runs `npm publish --dry-run`
+# only; delete it afterwards.
 #
 # npm trusted publishing: no token. Each package's trusted publisher on npm
 # names this file and allows `npm publish` and `npm dist-tag`, and every
 # version gets provenance. See scripts/stylebase/README.md.
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Version to publish, like 0.1.0-beta.23.stylebase.3
-        required: true
-        type: string
-      dry_run:
-        description: Pack and run `npm publish --dry-run` only
-        type: boolean
-        default: false
+  push:
+    tags: ["stylebase-v*", "stylebase-dry-run-v*"]
 
 permissions: {}
 
@@ -31,19 +26,25 @@ concurrency:
 jobs:
   publish:
     name: Publish
-    if: github.repository == 'husniramdani/ui' && github.ref == 'refs/heads/stylebase'
+    if: github.repository == 'husniramdani/ui'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
     env:
-      VERSION: ${{ inputs.version }}
-      DRY_RUN: ${{ inputs.dry_run }}
+      DRY_RUN: ${{ startsWith(github.ref_name, 'stylebase-dry-run-v') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      # Only a commit on the stylebase branch is published.
+      - name: Check the tag
+        run: |
+          git merge-base --is-ancestor HEAD origin/stylebase || { echo "::error::$GITHUB_REF_NAME is not on stylebase"; exit 1; }
+          version="${GITHUB_REF_NAME#stylebase-dry-run-v}"
+          echo "VERSION=${version#stylebase-v}" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -71,14 +72,14 @@ jobs:
           done
       # Re-adding latest covers a run again after its publish step.
       - name: Set tags
-        if: ${{ !inputs.dry_run }}
+        if: env.DRY_RUN != 'true'
         run: |
           for p in core svelte vue react; do
             npm dist-tag add "@spindyzel/ui-sdk-$p@$VERSION" stylebase
             npm dist-tag add "@spindyzel/ui-sdk-$p@$VERSION" latest
           done
       - name: Check tags
-        if: ${{ !inputs.dry_run }}
+        if: env.DRY_RUN != 'true'
         run: |
           # The registry can take a minute to show new tags.
           for _ in 1 2 3 4 5; do

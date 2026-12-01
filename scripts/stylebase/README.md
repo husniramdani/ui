@@ -21,13 +21,14 @@ Behaviour upstream means to have isn't patched here; it's raised with them or ha
 
 The packages Stylebase uses go to npm as `@spindyzel/ui-sdk-core`, `-svelte`, `-vue` and `-react`. The version is upstream's with a `stylebase.N` suffix, like `0.1.0-beta.5.stylebase.1`, so it sorts after the upstream release it's based on and before the next one.
 
-The [Stylebase release](../../.github/workflows/stylebase-release.yml) workflow publishes them, run by hand from the `stylebase` branch:
+The [Stylebase release](../../.github/workflows/stylebase-release.yml) workflow publishes them when a `stylebase-v<version>` tag on the `stylebase` branch is pushed:
 
 ```sh
-gh workflow run stylebase-release.yml -R husniramdani/ui --ref stylebase -f version=0.1.0-beta.5.stylebase.1
+git tag stylebase-v0.1.0-beta.5.stylebase.1 origin/stylebase
+git push origin stylebase-v0.1.0-beta.5.stylebase.1
 ```
 
-It packs the four packages with `pack.mjs`, publishes core first and then svelte, vue and react (which name core as a peer), and points both `latest` and `stylebase` at the new version. It uses npm trusted publishing, so there's no token and no browser approval, and every version gets provenance. Add `-f dry_run=true` to pack and run `npm publish --dry-run` only.
+It packs the four packages with `pack.mjs`, publishes core first and then svelte, vue and react (which name core as a peer), and points both `latest` and `stylebase` at the new version. It uses npm trusted publishing, so there's no token and no browser approval, and every version gets provenance. A `stylebase-dry-run-v<version>` tag packs and runs `npm publish --dry-run` only; delete it afterwards.
 
 Each package's trusted publisher on npm (Settings, Trusted publishing) is GitHub Actions with user `husniramdani`, repository `ui`, workflow `stylebase-release.yml` and no environment, allowing `npm publish` and `npm dist-tag`.
 
