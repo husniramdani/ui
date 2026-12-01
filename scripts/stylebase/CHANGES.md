@@ -16,5 +16,6 @@ What this fork still changes:
 - **With listbox `virtualFocus`, a press took focus back from the press's own handlers**, like a menu closing back to its trigger ([#20](https://github.com/husniramdani/ui/issues/20)). Changed: `packages/core/src/components/listbox/listbox-root-parts.ts`.
 - **A controlled OTP input moved the caret to the end when its owner changed an edit**, like into capitals, without changing its length ([#17](https://github.com/husniramdani/ui/issues/17)). Upstream keeps the caret after an edit mid-code but not after the owner changes it. Changed: `packages/core/src/components/otp-input/otp-input-api.ts`.
 - **Stopping an exit that had already ended put back the `inert` it started with**, undoing what the owner wrote since ([#23](https://github.com/husniramdani/ui/issues/23)). Changed: `packages/core/src/foundation/motion/presence.ts`.
+- **In Svelte, a part made read-only a second time stayed editable**, like an OTP input read-only while its code is checked ([#30](https://github.com/husniramdani/ui/issues/30)). The core writes `readonly` as `""`, which Svelte caches under `readOnly` and clears under `readonly`, so the second one was skipped. Changed: `packages/svelte/src/use-primitive.svelte.ts`.
 
 The React package's own code is unchanged; it ships with the changed core.
